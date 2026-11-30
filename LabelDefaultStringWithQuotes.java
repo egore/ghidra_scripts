@@ -16,6 +16,8 @@ import ghidra.program.model.symbol.SymbolTable;
 
 public class LabelDefaultStringWithQuotes extends GhidraScript {
 
+    private static final int POINTER_SIZES_PER_ALIGNMENT = 2;
+
     @Override
     public void run() throws Exception {
         if (currentProgram == null) {
@@ -84,11 +86,13 @@ public class LabelDefaultStringWithQuotes extends GhidraScript {
             println("Label already matches desired name: %s".formatted(newName));
         }
 
-        // Jump to address after the string, skipping up to 7 null-byte padding
+        // Jump to address after the string, skipping null-byte padding.
+        // Strings are aligned to 2x pointer size: up to 7 bytes (32 bit), 15 bytes (64 bit).
+        int maxPadding = currentProgram.getDefaultPointerSize() * POINTER_SIZES_PER_ALIGNMENT - 1;
         Address next = d.getMaxAddress().next();
         if (next != null) {
             int skipped = 0;
-            while (skipped < 7 && next != null) {
+            while (skipped < maxPadding && next != null) {
                 byte b = currentProgram.getMemory().getByte(next);
                 if (b != 0) {
                     break;
