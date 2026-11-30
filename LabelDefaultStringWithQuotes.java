@@ -45,8 +45,25 @@ public class LabelDefaultStringWithQuotes extends GhidraScript {
 
         SymbolTable st = currentProgram.getSymbolTable();
         Symbol sym = st.getPrimarySymbol(addr);
+
+        // Ghidra does not allow blanks in labels, use underscores instead
+        String cleaned = s.replace(" ", "_")
+                .replace("\\", "\\\\")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+                .replace("\t", "\\t");
+
         if (sym == null) {
-            printerr("No primary symbol at %s".formatted(addr));
+            boolean isUnicode = d.getDataType().getName().toLowerCase().contains("unicode");
+            String labelName = (isUnicode ? "u\"" : "\"") + cleaned + "\"";
+            try {
+                st.createLabel(addr, labelName, SourceType.USER_DEFINED);
+                println("Created %s at %s".formatted(labelName, addr));
+            } catch (Exception e) {
+                printerr("Failed to create label at %s '%s': %s".formatted(addr, labelName, e.getMessage()));
+                return;
+            }
+            jumpPastString(d);
             return;
         }
 
@@ -55,12 +72,6 @@ public class LabelDefaultStringWithQuotes extends GhidraScript {
         boolean isDefaultAsciiStringLabel = oldName.startsWith("s_") && oldName.endsWith(addrSuffix);
         boolean isDefaultUnicodeStringLabel = oldName.startsWith("u_") && oldName.endsWith(addrSuffix);
 
-        // Ghidra does not allow blanks in labels, use underscores instead
-        String cleaned = s.replace(" ", "_")
-                .replace("\\", "\\\\")
-                .replace("\n", "\\n")
-                .replace("\r", "\\r")
-                .replace("\t", "\\t");
         String newName = (isDefaultUnicodeStringLabel ? "u\"" : "\"") + cleaned + "\"";
         println(s);
         println(newName);
@@ -86,8 +97,12 @@ public class LabelDefaultStringWithQuotes extends GhidraScript {
             println("Label already matches desired name: %s".formatted(newName));
         }
 
-        // Jump to address after the string, skipping null-byte padding.
-        // Strings are aligned to 2x pointer size: up to 7 bytes (32 bit), 15 bytes (64 bit).
+        jumpPastString(d);
+    }
+
+    // Jump to address after the string, skipping null-byte padding.
+    // Strings are aligned to 2x pointer size: up to 7 bytes (32 bit), 15 bytes (64 bit).
+    private void jumpPastString(Data d) throws Exception {
         int maxPadding = currentProgram.getDefaultPointerSize() * POINTER_SIZES_PER_ALIGNMENT - 1;
         Address next = d.getMaxAddress().next();
         if (next != null) {
